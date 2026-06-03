@@ -49,10 +49,10 @@ WeChat.app
 # 1. 退出微信
 
 # 2. 设置可执行权限
-chmod +x wechat-gpu-fix.sh
+chmod +x wechat-apu-fix.sh
 
 # 3. 应用修复
-./wechat-gpu-fix.sh apply
+./wechat-apu-fix.sh apply
 
 # 4. 重新打开微信即可
 ```
@@ -60,18 +60,18 @@ chmod +x wechat-gpu-fix.sh
 ### 还原
 
 ```bash
-./wechat-gpu-fix.sh restore
+./wechat-apu-fix.sh restore
 ```
 
 ### 检查状态
 
 ```bash
-./wechat-gpu-fix.sh status
+./wechat-apu-fix.sh status
 ```
 
 ## 注意事项
 
-- **微信升级后**：如相关配置被还原、花屏问题重现，需要重新运行 `./wechat-gpu-fix.sh apply`
+- **微信升级后**：如相关配置被还原、花屏问题重现，需要重新运行 `./wechat-apu-fix.sh apply`
 - **安全性**：脚本只包装 GPU Helper 文件，不涉及网络、不收集数据
 - **macOS 版本要求**：macOS 12.0+（微信 4.x 的系统要求）
 - **微信版本**：微信 4.x（含 WeChatAppEx 框架）

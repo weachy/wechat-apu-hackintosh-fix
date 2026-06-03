@@ -18,6 +18,7 @@ BASE_DIR="/Applications/WeChat.app/Contents/MacOS/WeChatAppEx.app/Contents/Frame
 GPU_HELPER="$BASE_DIR/WeChatAppEx Helper (GPU)"
 GPU_HELPER_BIN="$BASE_DIR/WeChatAppEx Helper (GPU).bin"
 WRAPPER_SCRIPT="$GPU_HELPER"
+SCRIPT_PATH="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 
 # ---------- 颜色 ----------
 RED='\033[0;31m'
@@ -30,6 +31,61 @@ info()  { echo -e "${CYAN}[INFO]${NC}  $1"; }
 ok()    { echo -e "${GREEN}[OK]${NC}    $1"; }
 warn()  { echo -e "${YELLOW}[WARN]${NC}  $1"; }
 err()   { echo -e "${RED}[ERROR]${NC} $1"; }
+
+shell_quote() {
+    printf "%q" "$1"
+}
+
+applescript_escape() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    printf "%s" "$s"
+}
+
+ensure_bundle_write_access() {
+    local test_file="$BASE_DIR/.wechat-apu-fix-write-test"
+
+    if touch "$test_file" 2>/dev/null; then
+        rm -f "$test_file"
+        return 0
+    fi
+
+    return 1
+}
+
+apply_fix_via_finder() {
+    local tmp_dir="/tmp/wechat-apu-fix.$$"
+    local tmp_wrapper="$tmp_dir/WeChatAppEx Helper (GPU)"
+
+    mkdir -p "$tmp_dir"
+    printf '%s\n' '#!/bin/bash' 'DIR="$(dirname "$0")"' 'exec "$DIR/WeChatAppEx Helper (GPU).bin" "--use-angle=gl" "$@"' > "$tmp_wrapper"
+    chmod +x "$tmp_wrapper"
+
+    warn "当前终端无法直接写入 WeChat.app，改用 Finder 执行替换..."
+    /usr/bin/osascript \
+        -e "set targetFolder to POSIX file \"$(applescript_escape "$BASE_DIR")\" as alias" \
+        -e "set helperFile to POSIX file \"$(applescript_escape "$GPU_HELPER")\"" \
+        -e 'tell application "Finder"' \
+        -e 'if not (exists file "WeChatAppEx Helper (GPU).bin" of targetFolder) then' \
+        -e 'set copiedFile to duplicate helperFile to targetFolder' \
+        -e 'set name of copiedFile to "WeChatAppEx Helper (GPU).bin"' \
+        -e 'end if' \
+        -e "duplicate POSIX file \"$(applescript_escape "$tmp_wrapper")\" to targetFolder with replacing" \
+        -e 'end tell'
+
+    rm -rf "$tmp_dir"
+}
+
+restore_fix_via_finder() {
+    warn "当前终端无法直接写入 WeChat.app，改用 Finder 执行恢复..."
+    /usr/bin/osascript \
+        -e "set targetFolder to POSIX file \"$(applescript_escape "$BASE_DIR")\" as alias" \
+        -e 'tell application "Finder"' \
+        -e 'if exists file "WeChatAppEx Helper (GPU)" of targetFolder then delete file "WeChatAppEx Helper (GPU)" of targetFolder' \
+        -e 'set name of file "WeChatAppEx Helper (GPU).bin" of targetFolder to "WeChatAppEx Helper (GPU)"' \
+        -e 'end tell'
+}
 
 # ---------- 检查微信是否在运行 ----------
 check_wechat_not_running() {
@@ -78,6 +134,12 @@ apply_fix() {
         fi
     fi
 
+    if ! ensure_bundle_write_access; then
+        apply_fix_via_finder
+        ok "修复已通过 Finder 应用！"
+        return 0
+    fi
+
     # 备份原二进制
     if [ ! -f "$GPU_HELPER_BIN" ]; then
         cp "$GPU_HELPER" "$GPU_HELPER_BIN"
@@ -111,6 +173,12 @@ restore_fix() {
         err "未找到备份文件: $(basename "$GPU_HELPER_BIN")"
         echo "  可能尚未应用修复，或备份文件已被删除。"
         exit 1
+    fi
+
+    if ! ensure_bundle_write_access; then
+        restore_fix_via_finder
+        ok "已通过 Finder 恢复原始 GPU Helper！"
+        return 0
     fi
 
     # 还原备份
